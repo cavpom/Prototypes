@@ -1,0 +1,232 @@
+@using System.Globalization
+@implements IDisposable
+
+<main class="shell">
+    <header class="masthead">
+        <h1>Basswater</h1>
+        <button type="button" class="paytable-button" popovertarget="paytable">Paytable</button>
+    </header>
+
+    <section class="machine" aria-label="Fishing slot prototype">
+        <div class="board-caption">
+            <span>Base game</span>
+            <span>5 × 3 · @result.Lines.Length paylines</span>
+        </div>
+
+        <div class="summary">
+            <div class="win" aria-live="polite">
+                <span>Round win</span>
+                <strong>@Number(result.Win)×</strong>
+            </div>
+            <div class="bonus @(result.Bonus is null ? "" : "active")" role="status">
+                <span class="bonus-light" aria-hidden="true"></span>
+                <div>
+                    <span>Bonus trigger</span>
+                    <strong>@(result.Bonus ?? "—")</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="board @(spinning ? "spinning" : "")"
+             style="@($"--columns: {game.Width}; --rows: {game.Height}")" aria-busy="@spinning.ToString().ToLowerInvariant()">
+            @for (int i = 0; i < result.Symbols.Length; i++)
+            {
+                var symbol = result.Symbols[i];
+                <div class="@CellClass(i, symbol)">
+                    <img src="@($"symbols/{symbol.Image}.png")" alt="@SymbolName(symbol.Id)"
+                         draggable="false" />
+                    @if (symbol.Prize is double prize)
+                    {
+                        <span class="fish-prize">@Number(prize)×</span>
+                    }
+                </div>
+            }
+            @if (winningLines.Length > 0 && !spinning)
+            {
+                <svg class="line-path" viewBox="@($"0 0 {game.Width * 100} {game.Height * 100}")"
+                     preserveAspectRatio="none" aria-hidden="true">
+                    @foreach (var line in winningLines)
+                    {
+                        if (selectedLine is not null && selectedLine != line) continue;
+                        <polyline class="full-path" points="@Points(line.Cells)" />
+                        <polyline class="paid-path" points="@Points(line.Cells.Take(line.MatchLength))" />
+                    }
+                </svg>
+            }
+        </div>
+
+        <div class="controls">
+            <div class="paylines">
+                <div class="line-caption">
+                    <span>Paylines</span>
+                    @if (selectedLine is not null)
+                    {
+                        <span>Line @selectedLine.Number · @selectedLine.Combination · @Number(selectedLine.Win)×</span>
+                    }
+                    else if (winningLines.Length > 0)
+                    {
+                        <span>All wins · @winningLines.Length</span>
+                    }
+                </div>
+                <div class="line-buttons" aria-label="Winning paylines">
+                    @foreach (var line in result.Lines)
+                    {
+                        <button class="line-button @(line.Combination is not null ? "hit" : "")"
+                                disabled="@(spinning || line.Combination is null)"
+                                aria-pressed="@(selectedLine == line ? "true" : "false")"
+                                aria-label="@(line.Combination is null ? $"Line {line.Number}, no win" : $"Line {line.Number}, {line.Combination}, win {Number(line.Win)} times bet")"
+                                @onclick="() => ToggleLine(line)">
+                            @line.Number
+                        </button>
+                    }
+                </div>
+            </div>
+            <button type="button" class="spin-button" @onclick="Spin" disabled="@(spinning || !game.CanSpin)">
+                @(spinning ? "Spinning…" : "Spin")
+            </button>
+        </div>
+        <dl class="session">
+            <div><dt>Balance</dt><dd id="demo-balance">@game.Balance.ToString("N2", CultureInfo.InvariantCulture)</dd></div>
+            <div><dt>Bet</dt><dd>@PrototypeGame.Stake.ToString("0.##", CultureInfo.InvariantCulture)</dd></div>
+            <div><dt>Spins</dt><dd id="spin-count">@game.Spins</dd></div>
+            <div><dt>Session RTP</dt><dd id="session-rtp">@(game.SessionRtp?.ToString("P2", CultureInfo.InvariantCulture) ?? "—")</dd></div>
+        </dl>
+        @if (!game.CanSpin)
+        {
+            <p class="balance-notice">Demo balance depleted. <a href=".">Start a new session</a></p>
+        }
+    </section>
+</main>
+
+<section id="paytable" popover="auto" role="dialog" aria-labelledby="paytable-title">
+    <header class="paytable-header">
+        <h2 id="paytable-title">Paytable</h2>
+        <button type="button" class="paytable-button" popovertarget="paytable" popovertargetaction="hide" aria-label="Close paytable">×</button>
+    </header>
+    <p>Payout per line in multiples of the total bet. Matches start on the leftmost reel.</p>
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Symbol</th>
+                @foreach (int length in game.PaytableLengths)
+                {
+                    <th scope="col">@length</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in game.Paytable)
+            {
+                <tr>
+                    <th scope="row"><img src="@($"symbols/{row.Image}.png")" alt="" />@SymbolName(row.SymbolId)</th>
+                    @foreach (int length in game.PaytableLengths)
+                    {
+                        <td>@(row.Pays.TryGetValue(length, out double pay) ? $"{Number(pay)}×" : "—")</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    private readonly PrototypeGame game = new();
+    private SpinResult result = default!;
+    private PaylineResult? selectedLine;
+    private PaylineResult[] winningLines = Array.Empty<PaylineResult>();
+    private CancellationTokenSource? lineCycle;
+    private bool spinning;
+    private readonly HashSet<int> winningCells = new();
+
+    protected override void OnInitialized() => result = game.Preview();
+
+    private async Task Spin()
+    {
+        if (spinning || !game.CanSpin) return;
+        StopLineCycle();
+        spinning = true;
+        try
+        {
+            await Task.Delay(220);
+            result = game.Spin();
+            winningLines = result.Lines.Where(line => line.Combination is not null).ToArray();
+            selectedLine = null;
+            RefreshWinningCells();
+            if (winningLines.Length > 1)
+            {
+                lineCycle = new CancellationTokenSource();
+                _ = CycleLines(winningLines, lineCycle.Token);
+            }
+        }
+        finally
+        {
+            spinning = false;
+        }
+    }
+
+    private void ToggleLine(PaylineResult line)
+    {
+        StopLineCycle();
+        selectedLine = line;
+        RefreshWinningCells();
+    }
+
+    private async Task CycleLines(PaylineResult[] lines, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(1300, token);
+            int index = 0;
+            while (!token.IsCancellationRequested)
+            {
+                selectedLine = lines[index];
+                RefreshWinningCells();
+                StateHasChanged();
+                index = (index + 1) % lines.Length;
+                await Task.Delay(1100, token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+    }
+
+    private void StopLineCycle()
+    {
+        lineCycle?.Cancel();
+        lineCycle?.Dispose();
+        lineCycle = null;
+    }
+
+    public void Dispose() => StopLineCycle();
+
+    private void RefreshWinningCells()
+    {
+        winningCells.Clear();
+        foreach (var line in winningLines)
+        {
+            if (selectedLine is not null && selectedLine != line) continue;
+            for (int i = 0; i < line.MatchLength; i++)
+                winningCells.Add(line.Cells[i]);
+        }
+    }
+
+    private string CellClass(int id, ReelSymbol symbol)
+    {
+        if (spinning) return "cell";
+        if (winningCells.Contains(id)) return "cell winner";
+        return symbol.Id == "O" ? "cell scatter" : "cell";
+    }
+
+    private string Points(IEnumerable<int> cells) =>
+        string.Join(" ", cells.Select(id => $"{id % game.Width * 100 + 50},{id / game.Width * 100 + 50}"));
+
+    private static string Number(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string SymbolName(string id) => id switch
+    {
+        "A" => "Bobber", "B" => "Fishing rod", "C" => "Dragonfly", "D" => "Tackle box", "E" => "Fish",
+        "F" => "Ace", "G" => "King", "H" => "Queen", "I" => "Jack", "J" => "Ten",
+        "W" => "Fisher", "O" => "Scatter", _ => id
+    };
+}

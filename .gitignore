@@ -17,6 +17,11 @@ Thumbs.db
 *.cs
 *.csproj
 *.razor
+!/Basswater/*.cs
+!/Basswater/*.csproj
+!/Basswater/*.razor
+!/BigBassBonanza.Math.Core/BigBassBonanza.Math.Core.csproj
+!/BigBassBonanza.Math.Core/Game/**/*.cs
 *.sln
 *.dll
 *.pdb

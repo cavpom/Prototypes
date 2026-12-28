@@ -23,13 +23,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
       - name: Prepare static site
         run: |
-          mkdir -p _site/Basswater
+          dotnet publish Basswater/BigBassBonanza.BlazorPrototype.csproj --configuration Release --output artifacts/Basswater
+          mkdir -p _site
           cp index.html _site/
-          cp Basswater/{index.html,app.css,app.js,demo.json} _site/Basswater/
-          mkdir _site/Basswater/symbols
-          cp Basswater/symbols/*.png _site/Basswater/symbols/
+          cp -a artifacts/Basswater/wwwroot _site/Basswater
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
