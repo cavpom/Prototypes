@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Basswater</title>
+  <link rel="icon" href="symbols/e-1.png">
+  <link rel="stylesheet" href="app.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <p id="loading" class="loading" role="status">Loading Basswater…</p>
+  <main class="shell" hidden>
+    <header class="masthead">
+      <h1>Basswater</h1>
+      <button type="button" class="paytable-button" popovertarget="paytable">Paytable</button>
+    </header>
+    <section class="machine" aria-label="Fishing slot prototype">
+      <div class="board-caption"><span>Demo replay</span><span>5 × 3 · 10 paylines</span></div>
+      <div class="summary">
+        <div class="win" aria-live="polite"><span>Round win</span><strong id="round-win">0×</strong></div>
+        <div class="bonus" role="status">
+          <span class="bonus-light" aria-hidden="true"></span>
+          <div><span>Bonus trigger</span><strong id="bonus-value">—</strong></div>
+        </div>
+      </div>
+      <div class="board" style="--columns: 5; --rows: 3" aria-busy="false"></div>
+      <div class="controls">
+        <div class="paylines">
+          <div class="line-caption"><span>Paylines</span><span id="line-detail"></span></div>
+          <div class="line-buttons" aria-label="Winning paylines"></div>
+        </div>
+        <button type="button" class="spin-button" disabled>Spin</button>
+      </div>
+      <dl class="session">
+        <div><dt>Balance</dt><dd id="demo-balance">1,000.00</dd></div>
+        <div><dt>Bet</dt><dd>1</dd></div>
+        <div><dt>Spins</dt><dd id="spin-count">0</dd></div>
+        <div><dt>Session RTP</dt><dd id="session-rtp">—</dd></div>
+      </dl>
+    </section>
+  </main>
+  <section id="paytable" popover="auto" role="dialog" aria-labelledby="paytable-title">
+    <header class="paytable-header">
+      <h2 id="paytable-title">Paytable</h2>
+      <button type="button" class="paytable-button" popovertarget="paytable" popovertargetaction="hide" aria-label="Close paytable">×</button>
+    </header>
+    <p>Payout per line in multiples of the total bet. Matches start on the leftmost reel.</p>
+    <table><thead></thead><tbody></tbody></table>
+  </section>
+</body>
+</html>
