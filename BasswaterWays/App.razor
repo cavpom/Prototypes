@@ -1,0 +1,217 @@
+@using System.Globalization
+@using Assets.Scripts.Model.Base
+@implements IDisposable
+
+<main class="shell">
+    <header class="masthead">
+        <h1>Basswater</h1>
+        <button type="button" class="paytable-button" popovertarget="paytable">Paytable</button>
+    </header>
+
+    <section class="machine" aria-label="Fishing slot prototype">
+        <div class="board-caption">
+            <span>Base game</span>
+            <span>@game.Width × @game.Height · Ways</span>
+        </div>
+
+        <div class="summary">
+            <div class="win" aria-live="polite">
+                <span>Round win</span>
+                <strong>@Number(result.Win)×</strong>
+            </div>
+            <div class="bonus @(result.Bonus is null ? "" : "active")" role="status">
+                <span class="bonus-light" aria-hidden="true"></span>
+                <div>
+                    <span>Bonus trigger</span>
+                    <strong>@(result.Bonus ?? "—")</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="board" style="@($"--columns: {game.Width}; --rows: {game.Height}")">
+            @for (int i = 0; i < result.Symbols.Length; i++)
+            {
+                var symbol = result.Symbols[i];
+                <div class="@CellClass(i, symbol)">
+                    <img src="@($"symbols/{symbol.Image}.png")"
+                         alt="@(symbol.MarkerColor != ColorMask.None ? $"{symbol.MarkerColor} marker" : SymbolName(symbol.Id))"
+                         draggable="false" />
+                    @if (symbol.Prize is double prize)
+                    {
+                        <span class="fish-prize">@Number(prize)×</span>
+                    }
+                </div>
+            }
+
+        </div>
+
+        <div class="controls">
+            <div class="ways">
+                <div class="ways-caption">
+                    <span>Ways wins</span>
+                    @if (selectedWin is not null)
+                    {
+                        <span>@SymbolName(selectedWin.SymbolId) · @selectedWin.Reels reels · @selectedWin.Ways ways · @Number(selectedWin.Win)×</span>
+                    }
+                    else if (result.WayWins.Length > 0)
+                    {
+                        <span>All wins · @result.WayWins.Length</span>
+                    }
+                </div>
+                <div class="ways-buttons" aria-label="Winning ways">
+                    @for (int i = 0; i < WinSlotCount; i++)
+                    {
+                        var win = i < result.WayWins.Length ? result.WayWins[i] : null;
+                        <button type="button" class="ways-button @(win is null ? "" : "hit")"
+                                disabled="@(win is null)"
+                                aria-pressed="@(win is not null && selectedWin == win ? "true" : "false")"
+                                aria-label="@(win is null ? "Empty win slot" : $"{SymbolName(win.SymbolId)}, {win.Reels} reels, {win.Ways} ways, win {Number(win.Win)} times bet")"
+                                @onclick="() => SelectWin(win)">
+                            @if (win is null)
+                            {
+                                <span>—</span>
+                            }
+                            else
+                            {
+                                <strong>@win.SymbolId × @win.Reels</strong>
+                                <span>@win.Ways ways · @Number(win.Win)×</span>
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
+            <button type="button" class="spin-button" @onclick="Spin" disabled="@(!game.CanSpin)"
+                    aria-keyshortcuts="Space" title="Spin (Space)">
+                Spin
+            </button>
+        </div>
+        <dl class="session">
+            <div><dt>Balance</dt><dd id="demo-balance">@game.Balance.ToString("N2", CultureInfo.InvariantCulture)</dd></div>
+            <div><dt>Bet</dt><dd>@PrototypeGame.Stake.ToString("0.##", CultureInfo.InvariantCulture)</dd></div>
+            <div><dt>Spins</dt><dd id="spin-count">@game.Spins</dd></div>
+            <div><dt>Session RTP</dt><dd id="session-rtp">@(game.SessionRtp?.ToString("P2", CultureInfo.InvariantCulture) ?? "—")</dd></div>
+        </dl>
+        @if (!game.CanSpin)
+        {
+            <p class="balance-notice">Demo balance depleted. <a href=".">Start a new session</a></p>
+        }
+    </section>
+</main>
+
+<section id="paytable" popover="auto" role="dialog" aria-labelledby="paytable-title">
+    <header class="paytable-header">
+        <h2 id="paytable-title">Paytable</h2>
+        <button type="button" class="paytable-button" popovertarget="paytable" popovertargetaction="hide" aria-label="Close paytable">×</button>
+    </header>
+    <p>Payout per way in multiples of the total bet. Matches start on the leftmost reel.</p>
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Symbol</th>
+                @foreach (int length in game.PaytableLengths)
+                {
+                    <th scope="col">@length</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in game.Paytable)
+            {
+                <tr>
+                    <th scope="row"><img src="@($"symbols/{row.Image}.png")" alt="" />@SymbolName(row.SymbolId)</th>
+                    @foreach (int length in game.PaytableLengths)
+                    {
+                        <td>@(row.Pays.TryGetValue(length, out double pay) ? $"{Number(pay)}×" : "—")</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    private readonly PrototypeGame game = new();
+    private SpinResult result = default!;
+    private const int WinSlotCount = 5;
+    private WaysWinResult? selectedWin;
+    private CancellationTokenSource? winCycle;
+    private ulong winningCells;
+
+    protected override void OnInitialized() => result = game.Preview();
+
+    private void Spin()
+    {
+        if (!game.CanSpin) return;
+        StopWinCycle();
+        result = game.Spin();
+        selectedWin = null;
+        RefreshWinningCells();
+        if (result.WayWins.Length > 1)
+        {
+            winCycle = new CancellationTokenSource();
+            _ = CycleWins(result.WayWins, winCycle.Token);
+        }
+    }
+
+    private void SelectWin(WaysWinResult? win)
+    {
+        StopWinCycle();
+        selectedWin = win;
+        RefreshWinningCells();
+    }
+
+    private async Task CycleWins(WaysWinResult[] wins, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(1300, token);
+            int index = 0;
+            while (!token.IsCancellationRequested)
+            {
+                selectedWin = wins[index];
+                RefreshWinningCells();
+                StateHasChanged();
+                index = (index + 1) % wins.Length;
+                await Task.Delay(1100, token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+    }
+
+    private void StopWinCycle()
+    {
+        winCycle?.Cancel();
+        winCycle?.Dispose();
+        winCycle = null;
+    }
+
+    public void Dispose() => StopWinCycle();
+
+    private void RefreshWinningCells()
+    {
+        winningCells = 0;
+        foreach (var win in result.WayWins)
+        {
+            if (selectedWin is not null && selectedWin != win) continue;
+            winningCells |= win.Cells;
+        }
+    }
+
+    private string CellClass(int id, ReelSymbol symbol)
+    {
+        if (symbol.MarkerColor != ColorMask.None)
+            return $"cell marker marker-{symbol.MarkerColor.ToString().ToLowerInvariant()}";
+        return (winningCells & (1UL << id)) != 0 ? "cell winner" : "cell";
+    }
+
+    private static string Number(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string SymbolName(string id) => id switch
+    {
+        "A" => "Bobber", "B" => "Fishing rod", "C" => "Dragonfly", "D" => "Tackle box", "E" => "Fish",
+        "F" => "Ace", "G" => "King", "H" => "Queen", "I" => "Jack", "J" => "Ten",
+        "W" => "Fisher", _ => id
+    };
+}

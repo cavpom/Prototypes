@@ -29,9 +29,11 @@ jobs:
       - name: Prepare static site
         run: |
           dotnet publish Basswater/BigBassBonanza.BlazorPrototype.csproj --configuration Release --output artifacts/Basswater
+          dotnet publish BasswaterWays/BasswaterWays.csproj --configuration Release --output artifacts/BasswaterWays
           mkdir -p _site
           cp index.html _site/
           cp -a artifacts/Basswater/wwwroot _site/Basswater
+          cp -a artifacts/BasswaterWays/wwwroot _site/BasswaterWays
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
