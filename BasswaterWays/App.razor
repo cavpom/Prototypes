@@ -10,13 +10,13 @@
 
     <section class="machine" aria-label="Fishing slot prototype">
         <div class="board-caption">
-            <span>Base game</span>
+            <span>@(game.BonusActive ? $"Free spins · Tier {game.BonusTier} · {game.FreeSpinsLeft} left" : result.IsFreeSpin ? "Bonus complete" : "Base game")</span>
             <span>@game.Width × @game.Height · Ways</span>
         </div>
 
         <div class="summary">
             <div class="win" aria-live="polite">
-                <span>Round win</span>
+                <span>@(result.IsFreeSpin ? "Free spin win" : "Round win")</span>
                 <strong>@Number(result.Win)×</strong>
             </div>
             <div class="bonus @(result.Bonus is null ? "" : "active")" role="status">
@@ -25,6 +25,22 @@
                     <span>Bonus trigger</span>
                     <strong>@(result.Bonus ?? "—")</strong>
                 </div>
+            </div>
+        </div>
+
+        <div class="collector @(result.Bonus is null ? "reserved" : "")" aria-hidden="@(result.Bonus is null ? "true" : "false")">
+            <div class="collector-caption">
+                <span>Fishers <strong>@game.FisherProgress / @FisherMilestoneCount</strong></span>
+                <span>Bonus total <strong id="bonus-total">@Number(game.BonusWin)×</strong></span>
+            </div>
+            <div class="collector-track" style="@($"--milestones: {FisherMilestoneCount}")" aria-hidden="true">
+                @for (int number = 1; number <= FisherMilestoneCount; number++)
+                {
+                    bool milestone = number % game.FishersPerUpgrade == 0;
+                    <span class="collector-tick @(number <= game.FisherProgress ? "reached" : "") @(milestone ? "milestone" : "")">
+                        @(milestone ? $"×{game.CollectMultipliers[number / game.FishersPerUpgrade]}" : "")
+                    </span>
+                }
             </div>
         </div>
 
@@ -80,10 +96,17 @@
                     }
                 </div>
             </div>
-            <button type="button" class="spin-button" @onclick="Spin" disabled="@(!game.CanSpin)"
-                    aria-keyshortcuts="Space" title="Spin (Space)">
-                Spin
-            </button>
+            <div class="spin-controls">
+                <button type="button" class="spin-button" @onclick="Spin"
+                        disabled="@(autoplay is not null || (!game.CanSpin && !game.BonusActive))"
+                        aria-keyshortcuts="Space">
+                    @(game.BonusActive ? "Next free spin" : "Spin")
+                </button>
+                <button type="button" class="autoplay-button" @onclick="ToggleAutoplay"
+                        disabled="@(game.BonusActive || !game.CanSpin)">
+                    @(autoplay is null ? "Spin until bonus" : "Stop autoplay")
+                </button>
+            </div>
         </div>
         <dl class="session">
             <div><dt>Balance</dt><dd id="demo-balance">@game.Balance.ToString("N2", CultureInfo.InvariantCulture)</dd></div>
@@ -91,7 +114,7 @@
             <div><dt>Spins</dt><dd id="spin-count">@game.Spins</dd></div>
             <div><dt>Session RTP</dt><dd id="session-rtp">@(game.SessionRtp?.ToString("P2", CultureInfo.InvariantCulture) ?? "—")</dd></div>
         </dl>
-        @if (!game.CanSpin)
+        @if (!game.CanSpin && !game.BonusActive)
         {
             <p class="balance-notice">Demo balance depleted. <a href=".">Start a new session</a></p>
         }
@@ -135,21 +158,59 @@
     private const int WinSlotCount = 5;
     private WaysWinResult? selectedWin;
     private CancellationTokenSource? winCycle;
+    private CancellationTokenSource? autoplay;
     private ulong winningCells;
+    private int FisherMilestoneCount => (game.CollectMultipliers.Count - 1) * game.FishersPerUpgrade;
 
     protected override void OnInitialized() => result = game.Preview();
 
     private void Spin()
     {
-        if (!game.CanSpin) return;
+        if (autoplay is not null || (!game.CanSpin && !game.BonusActive)) return;
+        PlaySpin(cycleWins: true);
+    }
+
+    private void PlaySpin(bool cycleWins)
+    {
         StopWinCycle();
-        result = game.Spin();
+        result = game.BonusActive ? game.StepBonus() : game.Spin();
         selectedWin = null;
         RefreshWinningCells();
-        if (result.WayWins.Length > 1)
+        if ((cycleWins || game.BonusActive) && result.WayWins.Length > 1)
         {
             winCycle = new CancellationTokenSource();
             _ = CycleWins(result.WayWins, winCycle.Token);
+        }
+    }
+
+    private async Task ToggleAutoplay()
+    {
+        if (autoplay is not null)
+        {
+            autoplay.Cancel();
+            return;
+        }
+        if (!game.CanSpin || game.BonusActive) return;
+
+        using var run = new CancellationTokenSource();
+        autoplay = run;
+        StopWinCycle();
+        try
+        {
+            while (game.CanSpin && !game.BonusActive)
+            {
+                await Task.Delay(100, run.Token);
+                run.Token.ThrowIfCancellationRequested();
+                PlaySpin(cycleWins: false);
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) when (run.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            autoplay = null;
         }
     }
 
@@ -187,7 +248,11 @@
         winCycle = null;
     }
 
-    public void Dispose() => StopWinCycle();
+    public void Dispose()
+    {
+        autoplay?.Cancel();
+        StopWinCycle();
+    }
 
     private void RefreshWinningCells()
     {

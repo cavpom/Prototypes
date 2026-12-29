@@ -5,12 +5,8 @@ using System;
 
 namespace Assets.Scripts.Modules.BigBass
 {
-    public class BigBassSlotModule : SlotModule
+    public class BigBassSlotModule : BigBassFieldModule
     {
-		public Symbols symbols;
-        public Combinations combinations;
-		public Reels reels;
-        public GameField gameField;
         public OverlayService overlayService;
         public MysteryTriggerService mysteryTriggerService;
         public FishSymbolFactory fishSymbolFactory;

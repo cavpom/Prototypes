@@ -48,11 +48,29 @@ h1 {
 .win, .bonus div { display: grid; gap: 1px; }
 .win { grid-column: 2; text-align: center; }
 .win strong { color: #ffdaa0; font-size: 1.55rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.bonus { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 10px; padding: 5px 12px; border: 1px solid #516454; border-radius: 9px; }
-.bonus-light { width: 9px; height: 9px; border-radius: 50%; background: #61746a; }
+.bonus { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; padding: 5px 12px; border: 1px solid #516454; border-radius: 9px; }
+.bonus > div { min-width: 0; }
+.bonus-light { flex: 0 0 9px; height: 9px; border-radius: 50%; background: #61746a; }
+.bonus strong, .bonus div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bonus strong { color: #f6e8cb; font-size: .9rem; }
 .bonus.active { border-color: var(--gold); background: #554323; }
 .bonus.active .bonus-light { background: #ffcc6d; box-shadow: 0 0 12px #ffd071; }
+.collector { margin: 10px 0 8px; }
+.collector.reserved { visibility: hidden; }
+.collector-caption {
+  display: flex; justify-content: space-between; gap: 8px;
+  margin-bottom: 5px; color: var(--muted); font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.collector-caption strong { color: #ffdaa0; }
+.collector-track { display: grid; grid-template-columns: repeat(var(--milestones), minmax(0, 1fr)); gap: 3px; }
+.collector-tick {
+  display: grid; place-items: center; height: 20px; border: 1px solid #4e6c65;
+  border-radius: 4px; background: #203733; font-size: .7rem;
+}
+.collector-tick.milestone { border-color: #93734c; color: #f1ce8b; background: #453b2b; font-weight: 800; }
+.collector-tick.reached { border-color: #88b889; background: #477558; }
+.collector-tick.milestone.reached { border-color: #f1cd87; background: #d3a453; color: #2e2615; }
 .board {
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
@@ -112,6 +130,13 @@ h1 {
 }
 .spin-button:hover:not(:disabled) { background: #ffdfa1; }
 .spin-button:disabled { opacity: .68; cursor: default; }
+.spin-controls { display: grid; gap: 7px; }
+.autoplay-button {
+  min-height: 34px; border: 1px solid #a68a57; border-radius: 8px;
+  background: #243a30; color: #ffe4a8; font-size: .82rem; font-weight: 650; cursor: pointer;
+}
+.autoplay-button:hover:not(:disabled) { background: #3b503b; }
+.autoplay-button:disabled { opacity: .58; cursor: default; }
 .session {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px;
   margin: 18px 0 0; padding: 12px 0 0; border-top: 1px solid #536459;
